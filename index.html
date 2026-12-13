@@ -15,7 +15,7 @@ const GD_FILES = ["https://cdn.jsdelivr.net/gh/Ale7208/Geode-Webport@main/", "ht
   globalThis.gdServerReady = (async () => {
     const answers = servers.map(url => nativeFetch(url + 'mods/status', { cache: 'no-store', signal: AbortSignal.timeout(5000) }).then(r => r.ok, () => false));
     for (let i = 0; i < servers.length; i++) if (await answers[i]) { server = i; return servers[i]; }
-    console.warn('[gd-server] no GD server answered (' + servers.join(', ') + '): the game starts without online play. Run relay.py from https://github.com/web-ports/geometry-dash to play online.');
+    console.warn('[gd-server] no GD server answered (' + servers.join(', ') + '): the game starts without online play. Run relay.py from https://github.com/Ale7208/Geode-Webport to play online.');
     return null;
   })();
   if (globalThis.AudioWorklet) {
