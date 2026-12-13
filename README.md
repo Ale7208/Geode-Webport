@@ -163,7 +163,6 @@ The game can also be used on phones and tablets. Performance and controls may va
 - **RobTop Games:** Creator of Geometry Dash.
 - **HJfod:** Creator of Geode.
 - **Bread:** For porting Geode to the web.
-- **web-ports:** Original Geometry Dash web port that this project is based on.
 - **Ale7208:** Bug fixes and enhancements for Geode Webport.
 
 Geometry Dash and Geode belong to their respective creators. This is an unofficial community project and is not affiliated with or endorsed by RobTop Games or the Geode Team.
