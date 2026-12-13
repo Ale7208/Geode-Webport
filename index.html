@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><script>
 const GD_SERVER = ["http://127.0.0.1:8120/"];
-const GD_FILES = ["https://cdn.jsdelivr.net/gh/web-ports/geometry-dash@eeb12c1d265446e5683cd60a86e4cb1e274ec591/", "https://raw.githack.com/web-ports/geometry-dash/eeb12c1d265446e5683cd60a86e4cb1e274ec591/", "https://raw.githubusercontent.com/web-ports/geometry-dash/eeb12c1d265446e5683cd60a86e4cb1e274ec591/"];
+const GD_FILES = ["https://cdn.jsdelivr.net/gh/Ale7208/Geode-Webport@main/", "https://raw.githack.com/Ale7208/Geode-Webport/main/", "https://raw.githubusercontent.com/Ale7208/Geode-Webport/main/"];
 (() => {
   const q = new URLSearchParams(location.search), folder = value => { const u = new URL(value.trim(), location.href); if (!/^https?:$/.test(u.protocol)) throw new Error('not http'); if (!u.pathname.endsWith('/')) u.pathname += '/'; u.search = u.hash = ''; return u.href; };
   const list = (param, fallback) => (q.get(param) ? q.get(param).split(',') : [].concat(fallback)).filter(Boolean).map(folder);
