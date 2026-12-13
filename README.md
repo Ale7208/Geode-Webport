@@ -8,6 +8,12 @@ Geode Webport brings Geode's modding environment to the browser. It is based on 
 
 The page is provided by `index.html`. It loads the game files from this repository through jsDelivr, with fallback sources, so it can be hosted on a static hosting service.
 
+## Stability and Performance
+
+**This project is highly experimental and can be very unstable.** You may encounter crashes, bugs, unexpected behavior, or features that do not work correctly.
+
+A relatively powerful computer is recommended for a smoother experience. Low-end devices, especially slower Chromebooks, may run the game with severe lag, low frame rates, or long loading times. Actual performance depends on the device, browser, and available resources.
+
 ## Getting Started
 
 There is currently no public hosted-play URL for this repository. You can run your own copy locally or deploy it to a static hosting provider.
