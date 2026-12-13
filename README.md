@@ -30,7 +30,7 @@ The first load needs an Internet connection to download the game files.
 
 ## Online Features and Relay
 
-Offline levels can be played without running a relay. Online features, including online level services and Geode/Globed networking, require a relay because browsers cannot provide the raw network connections used by these services.
+Online features, including online level services and Geode/Globed networking, require a relay because browsers cannot provide the raw network connections used by these services.
 
 `relay.py` is the project's relay server. It requires Python 3.9 or newer and has no third-party Python dependencies.
 
@@ -91,7 +91,7 @@ The page checks the listed relays and uses the first one that responds. You can 
 https://your-site.example/?server=https://your-relay.example/
 ```
 
-If no relay responds, the game can still start, but online functionality will be unavailable.
+If no relay responds, online functionality will be unavailable.
 
 ## Hosting Your Own Copy
 
@@ -138,18 +138,6 @@ The game can also be used on phones and tablets. Performance and controls may va
 | Main entry point | `index.html` |
 | Relay | `relay.py` |
 
-## Offline Mode and Limitations
-
-The webport can play offline levels without a relay server. However, the first load requires an Internet connection to retrieve the game files from the configured CDN sources.
-
-Keep these limitations in mind:
-
-- **Online levels:** Browsing and accessing online levels requires an Internet connection and a working relay.
-- **Song downloads:** Downloading songs requires an Internet connection.
-- **Geode services:** The mod index and other network-dependent Geode features require a working connection.
-- **Globed:** Online multiplayer networking requires a working relay.
-- **Game files:** Clearing browser data or losing access to the configured CDN sources can prevent the game from loading until the files are downloaded again.
-
 ## Troubleshooting
 
 **The game shows a blank screen:** Reload the page. If the problem continues, check the browser console for loading errors.
@@ -163,22 +151,6 @@ Keep these limitations in mind:
 **Game files fail to load on a fork:** Check the `GD_FILES` URLs in `index.html` and make sure they point to the repository containing the game files.
 
 **The game crashes with `RuntimeError: null function` after handling files on Windows:** Make sure `.gitattributes` is present and that the game files' line endings have not been modified.
-
-If the problem continues, open an issue and include your browser, device, and any relevant console errors.
-
-## Reporting Bugs
-
-Found a bug or compatibility issue? Please report it in the repository's Issues section.
-
-**[Report a Bug](https://github.com/Ale7208/Geode-Webport/issues/new)**
-
-Describe what happened and, if possible, include the steps to reproduce it. Screenshots and browser console errors are useful when reporting a problem.
-
-## Contributing
-
-Contributions are welcome. You can help by submitting a Pull Request with bug fixes, compatibility improvements, documentation updates, or new features.
-
-Please keep changes focused and test them before submitting a contribution. All contributions are appreciated and will be reviewed before being merged.
 
 ## Credits
 
