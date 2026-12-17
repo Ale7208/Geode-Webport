@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><script>
+<html lang="en"><head><meta charset="utf-8"><script id="gd-libcurl-wisp-umd-loader" src="https://unpkg.com/@mercuryworkshop/libcurl-transport@2.0.6/dist/index.js"></script><script>
 const GD_SERVER = ["http://127.0.0.1:8120/"];
 const GD_FILES = ["https://cdn.jsdelivr.net/gh/Ale7208/Geode-Webport@main/", "https://raw.githack.com/Ale7208/Geode-Webport/main/", "https://raw.githubusercontent.com/Ale7208/Geode-Webport/main/"];
 (() => {
@@ -29,7 +29,205 @@ const GD_FILES = ["https://cdn.jsdelivr.net/gh/Ale7208/Geode-Webport@main/", "ht
       });
     };
   }
+
+  /* ==================== WISP (libcurl) Transport ==================== */
+  /* Loads @mercuryworkshop/libcurl-transport via UMD and provides a   */
+  /* configurable WISP endpoint pool with health tracking, cooldowns,  */
+  /* retries, and automatic fallback. Preserves relay.py for TCP,     */
+  /* TLS, DNS, UDP, Globed, VNet, and other low-level networking.     */
+  (() => {
+    const WISP_POOL = [
+      'wss://cyberacademy.forwarder-soft.com/wisp/',
+      'wss://us-east.wisp.q13x.com/',
+      'wss://eu-central.wisp.q13x.com/',
+      'wss://se-asia.wisp.q13x.com/',
+      'wss://fern.best/wisp/',
+      'wss://holyunblocker.org/wisp/',
+      'wss://wisp.webmc.xyz/',
+      'wss://webmc.xyz/api/wisp/',
+      'wss://wisp.mercurywork.shop/'
+    ];
+    const WISP_INIT_TIMEOUT = 20000;
+    const WISP_REQUEST_TIMEOUT = 25000;
+    const WISP_COOLDOWN_BASE = 30000;
+    const WISP_COOLDOWN_UPSTREAM_REFUSED = 90000;
+    const WISP_COOLDOWN_FORBIDDEN = 180000;
+
+    let currentWispIndex = 0;
+    let wispReady = false;
+    let clientPromises = new Array(WISP_POOL.length).fill(null);
+    let clientFailures = new Array(WISP_POOL.length).fill(0);
+    let clientCooldownUntil = new Array(WISP_POOL.length).fill(0);
+
+    function wispDebug() { return /[?&]debug(?:=|&|$)/i.test(location.search); }
+    function wispDiag() { if (!wispDebug()) return false; try { console.info.apply(console, arguments); } catch (e) {} return true; }
+
+    function markBad(idx, ms, why) {
+      clientCooldownUntil[idx] = Date.now() + ms;
+      clientFailures[idx]++;
+      if (wispDebug()) wispDiag('[gd-wisp] cooling down ' + WISP_POOL[idx] + ' for ' + Math.round(ms / 1000) + 's:', why);
+    }
+
+    function nextWispIndex(skipCurrent) {
+      const now = Date.now();
+      const start = skipCurrent ? ((currentWispIndex + 1) % WISP_POOL.length) : currentWispIndex;
+      for (let n = 0; n < WISP_POOL.length; n++) {
+        const idx = (start + n) % WISP_POOL.length;
+        if (clientCooldownUntil[idx] <= now) return idx;
+      }
+      return -1;
+    }
+
+    async function createClient(idx) {
+      const url = WISP_POOL[idx];
+      if (!window.LibcurlTransport || typeof window.LibcurlTransport.LibcurlClient !== 'function') {
+        throw new Error('LibcurlTransport.LibcurlClient unavailable');
+      }
+      const c = new window.LibcurlTransport.LibcurlClient({ wisp: url, websocket: url, transport: 'wisp' });
+      await Promise.race([
+        c.init(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('libcurl/WISP initialization timeout')), WISP_INIT_TIMEOUT))
+      ]);
+      if (!c.ready) throw new Error('libcurl/WISP transport is not ready');
+      return c;
+    }
+
+    async function getClient(forceNext) {
+      if (!window.LibcurlTransport || typeof window.LibcurlTransport.LibcurlClient !== 'function') {
+        throw new Error('LibcurlTransport.LibcurlClient unavailable');
+      }
+      const idx = nextWispIndex(!!forceNext);
+      if (idx < 0) throw new Error('all WISP endpoints are temporarily cooling down');
+      currentWispIndex = idx;
+      let p = clientPromises[idx];
+      if (!p) {
+        p = createClient(idx).then(c => {
+          wispReady = true;
+          wispDiag('[gd-wisp] libcurl/WISP ready:', WISP_POOL[idx]);
+          return c;
+        }).catch(e => {
+          clientPromises[idx] = null;
+          wispReady = false;
+          markBad(idx, WISP_COOLDOWN_BASE, e);
+          throw e;
+        });
+        clientPromises[idx] = p;
+      }
+      const c = await p;
+      wispDiag('[gd-wisp] using endpoint:', WISP_POOL[idx]);
+      return { client: c, index: idx, url: WISP_POOL[idx] };
+    }
+
+    function headerObj(headers) {
+      const out = {};
+      if (!headers) return out;
+      if (headers instanceof Headers) {
+        headers.forEach((v, k) => { out[k] = v; });
+      } else if (Array.isArray(headers)) {
+        headers.forEach(([k, v]) => { out[k] = v; });
+      } else {
+        Object.assign(out, headers);
+      }
+      return out;
+    }
+
+    async function bodyOf(input, init, method) {
+      if (init && init.body !== undefined) return init.body;
+      if (input && typeof input === 'object' && 'body' in input && input.body !== undefined) return input.body;
+      return undefined;
+    }
+
+    function rawPairs(response) {
+      const pairs = [];
+      response.headers.forEach((v, k) => pairs.push([k, v]));
+      return pairs;
+    }
+
+    function respHeaders(response) {
+      const h = new Headers();
+      rawPairs(response).forEach(([k, v]) => h.append(k, v));
+      return h;
+    }
+
+    async function doWispFetch(input, init, targetUrl) {
+      init = init || {};
+      const method = String(init.method || (input && input.method) || 'GET').toUpperCase();
+      const url = new URL(targetUrl || (typeof input === 'string' ? input : input.url), document.baseURI);
+      const body = await bodyOf(input, init, method);
+      const headers = headerObj(init.headers != null ? init.headers : (input && input.headers));
+      const signal = init.signal;
+      let lastErr = null;
+
+      for (let hop = 0; hop < WISP_POOL.length; hop++) {
+        let info;
+        try {
+          info = await getClient(hop > 0);
+        } catch (e) {
+          lastErr = e;
+          continue;
+        }
+        const client = info.client;
+        const idx = info.index;
+        try {
+          // Use redirect: 'follow' to let libcurl handle redirects through the WISP tunnel
+          const response = await Promise.race([
+            client.session.fetch(url.href, { method, headers, body, redirect: 'follow', signal }),
+            new Promise((_, reject) => setTimeout(() => reject(new Error('WISP request timeout')), WISP_REQUEST_TIMEOUT))
+          ]);
+          const status = Number(response.status) || 0;
+
+          if (status === 403 || status === 429 || status === 502 || status === 503 || status === 504) {
+            const wait = status === 403 ? WISP_COOLDOWN_FORBIDDEN : WISP_COOLDOWN_UPSTREAM_REFUSED;
+            markBad(idx, wait, 'upstream HTTP ' + status);
+            lastErr = new TypeError('WISP upstream refused ' + status);
+            continue;
+          }
+
+          const respBody = (status === 204 || status === 304 || method === 'HEAD') ? null : response.body;
+          return new Response(respBody, { status, statusText: response.statusText || '', headers: respHeaders(response) });
+        } catch (e) {
+          if (e && e.name === 'AbortError') throw e;
+          markBad(idx, WISP_COOLDOWN_BASE, e);
+          lastErr = e;
+        }
+      }
+      throw lastErr || new TypeError('all WISP endpoints failed');
+    }
+
+    // Expose WISP utilities globally for debugging and advanced use
+    window.__gdWispPool = WISP_POOL.slice();
+    window.__gdWispReady = () => wispReady;
+    window.__gdWispCurrentIndex = () => currentWispIndex;
+    window.__gdWispDebug = wispDebug;
+    window.__gdWispFetch = doWispFetch;
+    window.__gdWispDiag = wispDiag;
+  })();
+
   let preferred = 0;
+
+  /* Determine if a URL should use WISP transport.
+     WISP is for external HTTP/HTTPS requests (Boomlings, Newgrounds, etc.).
+     Not for: CDN game assets, relay.py (vnet/mods), blob: URLs, localhost. */
+  function isWispEligible(url) {
+    try {
+      const u = new URL(url, document.baseURI);
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+      // Skip localhost (relay.py runs on 127.0.0.1)
+      if (u.hostname === '127.0.0.1' || u.hostname === 'localhost' || u.hostname === '[::1]') return false;
+      // Skip CDN game assets
+      for (const prefix of files) {
+        if (u.href.startsWith(prefix)) return false;
+      }
+      // Skip relay.py endpoints (vnet, mods)
+      for (const srv of servers) {
+        if (u.href.startsWith(srv)) return false;
+      }
+      // Skip blob: and data: URLs
+      if (u.protocol === 'blob:' || u.protocol === 'data:') return false;
+      return true;
+    } catch { return false; }
+  }
+
   globalThis.fetch = async (input, init) => {
     const request = input instanceof Request ? input : null, url = request ? request.url : String(input);
     if (url === 'vnet') {
@@ -41,22 +239,34 @@ const GD_FILES = ["https://cdn.jsdelivr.net/gh/Ale7208/Geode-Webport@main/", "ht
       }
     }
     const absolute = new URL(url, document.baseURI).href, host = files.findIndex(prefix => absolute.startsWith(prefix));
-    if (host < 0 || (request?.method || init?.method || 'GET').toUpperCase() !== 'GET') return nativeFetch(input, init);
-    const path = absolute.slice(files[host].length);
-    let last, failed = false;
-    for (let k = 0; k < files.length; k++) {
-      const i = (preferred + k) % files.length;
+    // CDN game assets: use existing CDN fallback logic (GET only)
+    if (host >= 0 && (request?.method || init?.method || 'GET').toUpperCase() === 'GET') {
+      const path = absolute.slice(files[host].length);
+      let last, failed = false;
+      for (let k = 0; k < files.length; k++) {
+        const i = (preferred + k) % files.length;
+        try {
+          const response = await nativeFetch(request ? new Request(files[i] + path, request) : files[i] + path, init);
+          if (!retry.has(response.status)) { if (failed) preferred = i; return response; }
+          last = response; failed = true;
+        } catch (error) {
+          if (init?.signal?.aborted || request?.signal?.aborted) throw error;
+          last = error; failed = true;
+        }
+      }
+      if (last instanceof Response) return last;
+      throw last;
+    }
+    // External HTTP/HTTPS requests: try WISP first, fall back to native
+    if (isWispEligible(url) && window.__gdWispReady && window.__gdWispReady()) {
       try {
-        const response = await nativeFetch(request ? new Request(files[i] + path, request) : files[i] + path, init);
-        if (!retry.has(response.status)) { if (failed) preferred = i; return response; }
-        last = response; failed = true;
-      } catch (error) {
-        if (init?.signal?.aborted || request?.signal?.aborted) throw error;
-        last = error; failed = true;
+        return await window.__gdWispFetch(input, init, url);
+      } catch (e) {
+        if (window.__gdWispDebug && window.__gdWispDebug()) window.__gdWispDiag('[gd-wisp] fetch failed, falling back to native:', e);
+        // Fall through to native fetch
       }
     }
-    if (last instanceof Response) return last;
-    throw last;
+    return nativeFetch(input, init);
   };
 })();
 </script><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
