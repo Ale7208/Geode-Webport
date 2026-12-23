@@ -368,3 +368,24 @@ test('falls back for a missing /mods/* endpoint on the primary relay', async () 
   assert.equal(response.status, 200);
   assert.deepEqual(calls.map(call => call.url), [external + 'mods/status', local + 'mods/status']);
 });
+
+
+test('does not retry known malformed VNET 403 responses', async () => {
+  const { sandbox, calls } = createHarness(async () =>
+    new Response('Only TLS ClientHello traffic is accepted', { status: 403 }));
+  const response = await sandbox.fetch('vnet', { method: 'POST', body: 'invalid-payload' });
+  assert.equal(response.status, 403);
+  assert.equal(calls.length, 1);
+});
+
+test('retries a relay-origin 403 while preserving client-error classification', async () => {
+  const { sandbox, calls } = createHarness(async ({ url }) => {
+    if (url === external + 'vnet') {
+      return new Response(JSON.stringify({ error: 'This page is not allowed to use this relay' }), { status: 403 });
+    }
+    return new Response('ok', { status: 200 });
+  });
+  const response = await sandbox.fetch('vnet', { method: 'POST', body: 'payload' });
+  assert.equal(response.status, 200);
+  assert.deepEqual(calls.map(call => call.url), [external + 'vnet', local + 'vnet']);
+});
