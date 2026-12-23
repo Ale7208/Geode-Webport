@@ -84,7 +84,7 @@ https://your-relay.example/healthz
 | --- | --- |
 | `--host` | Address to listen on. Defaults to `127.0.0.1`; use `0.0.0.0` on a hosting service. |
 | `--port` | Port to listen on. Defaults to `8120`, or the `PORT` environment variable. |
-| `--allow-origin` | Website origin allowed to use the relay. Can be specified more than once. |
+| `--allow-origin` | Website origin allowed to use the relay. Can be specified more than once; defaults to all origins for compatibility. |
 | `--players` | Expected concurrent players; adjusts connection limits. Defaults to `4`. |
 | `--any-host` | Allows connections to any public HTTPS host instead of the built-in service allowlist. |
 | `--verbose` | Logs every request. |
