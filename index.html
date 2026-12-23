@@ -9,19 +9,18 @@ const GD_FILES = ["https://cdn.jsdelivr.net/gh/Ale7208/Geode-Webport@main/", "ht
   if (/^https?:$/.test(location.protocol)) { const own = folder('./'); if (!files.includes(own)) files.push(own); }
   const base = document.createElement('base'); base.href = files[0]; document.head.prepend(base);
   const nativeFetch = globalThis.fetch.bind(globalThis), retry = new Set([403, 404, 429, 500, 502, 503, 504]);
-  const retryVnet = new Set([403, 408, 425, 429, 500, 502, 503, 504, 522, 524]);
-  let server = 0, retryPrimaryAt = 0, requestSequence = 0, serverUpdateSequence = 0;
-  const PRIMARY_RETRY_INTERVAL = 15000;
+  const retryVnet = status => status === 403 || status === 408 || status === 425 || status === 429 || (status >= 500 && status <= 599);
+  const retryRelayAdmin = status => status === 403 || status === 408 || status === 425 || status === 429 || (status >= 500 && status <= 599 && status !== 501);
+  let server = 0, retryPrimaryAt = 0, requestSequence = 0, serverUpdateSequence = 0, retryStateSequence = 0;
+  const PRIMARY_RETRY_INTERVAL = 15000, sessionRoutes = new Map();
   Object.defineProperty(globalThis, 'GD_SERVER_URL', { get: () => servers[server] || servers[0] });
   globalThis.GD_FILE_HOSTS = files;
-  // Do not use /mods/status as a transport health check: relays can return
-  // HTTP 200 there while their actual VNET connection to the upstream is down.
-  // The configured primary is only a starting preference; VNET itself decides
-  // which relay is usable and updates this preference after a real response.
-  globalThis.gdServerReady = Promise.resolve(servers[server] || null);
+  // This indicates configuration, not network health. VNET availability is
+  // determined by real VNET exchanges; /mods/* has its own relay failover.
+  globalThis.gdServerConfigured = servers.length > 0;
   if (globalThis.AudioWorklet) {
     const addModule = AudioWorklet.prototype.addModule;
-    AudioWorklet.prototype.addModule = function (url, options) {
+    globalThis.AudioWorklet.prototype.addModule = function (url, options) {
       return addModule.call(this, url, options).catch(async error => {
         if (!String(url).startsWith('blob:')) throw error;
         const bytes = new Uint8Array(await (await nativeFetch(url)).arrayBuffer());
@@ -31,46 +30,86 @@ const GD_FILES = ["https://cdn.jsdelivr.net/gh/Ale7208/Geode-Webport@main/", "ht
     };
   }
   let preferred = 0;
+  const requestHeaders = (request, init) => {
+    const headers = new Headers(request?.headers);
+    if (init?.headers) new Headers(init.headers).forEach((value, name) => headers.set(name, value));
+    return headers;
+  };
+  const updateServer = (using, sequence) => {
+    if (sequence >= serverUpdateSequence) {
+      if (server !== using) console.info('[gd-server] using', servers[using]);
+      server = using;
+      serverUpdateSequence = sequence;
+    }
+  };
+  const updatePrimaryRetry = (value, sequence) => {
+    if (sequence >= retryStateSequence) {
+      retryPrimaryAt = value;
+      retryStateSequence = sequence;
+    }
+  };
+  const relayRequest = (input, init, target) => {
+    if (input instanceof Request) return new Request(target, input.clone());
+    return target;
+  };
   globalThis.fetch = async (input, init) => {
     const request = input instanceof Request ? input : null, url = request ? request.url : String(input);
-    const isVnet = url === 'vnet' || (request && url === new URL('vnet', document.baseURI).href);
+    let absolute;
+    try { absolute = new URL(url, document.baseURI).href; } catch { absolute = url; }
+    const vnetURL = new URL('vnet', document.baseURI).href;
+    const isVnet = url === 'vnet' || absolute === vnetURL;
     if (isVnet) {
       const signal = init && Object.prototype.hasOwnProperty.call(init, 'signal') ? init.signal : request?.signal;
       const throwIfAborted = () => {
         if (signal?.aborted) throw signal.reason || new DOMException('The operation was aborted.', 'AbortError');
       };
       if (!servers.length) throw new Error('[gd-server] no relay is configured');
-      let lastResponse = null, lastError = null;
-      const startServer = server !== 0 && Date.now() < retryPrimaryAt ? server : 0;
+      const headers = requestHeaders(request, init);
+      const destination = headers.get('X-Vnet-Host');
+      const port = headers.get('X-Vnet-Port');
+      const sessionKey = destination && port ? destination + '\\u0000' + port : null;
       const sequence = ++requestSequence;
-      // Each request keeps its own relay order. The primary is retried periodically
-      // while a fallback is active, and only the newest successful request updates
-      // the shared URL used by mod-management requests.
-      for (let offset = 0; offset < servers.length; offset++) {
+      const knownSession = sessionKey !== null && sessionRoutes.has(sessionKey);
+      const pinnedServer = knownSession ? sessionRoutes.get(sessionKey) : null;
+      const startServer = knownSession ? pinnedServer : (server !== 0 && Date.now() < retryPrimaryAt ? server : 0);
+      let lastResponse = null, lastError = null;
+      for (let offset = 0; offset < (knownSession ? 1 : servers.length); offset++) {
         throwIfAborted();
         const using = (startServer + offset) % servers.length;
+        if (sessionKey && !knownSession) sessionRoutes.set(sessionKey, using);
         try {
           const target = servers[using] + 'vnet';
-          const inputForAttempt = request ? new Request(target, request.clone()) : target;
+          const inputForAttempt = relayRequest(input, init, target);
           const response = await nativeFetch(inputForAttempt, init);
           throwIfAborted();
-          if (retryVnet.has(response.status) && offset + 1 < servers.length) {
+          if (retryVnet(response.status) && !knownSession && offset + 1 < servers.length) {
             lastResponse = response;
-            if (using === 0) retryPrimaryAt = Date.now() + PRIMARY_RETRY_INTERVAL;
+            if (sessionKey) sessionRoutes.delete(sessionKey);
+            if (using === 0) updatePrimaryRetry(Date.now() + PRIMARY_RETRY_INTERVAL, sequence);
             console.warn('[gd-server] VNET returned HTTP', response.status, 'from', servers[using], '; trying the next relay');
             continue;
           }
-          if (using === 0) retryPrimaryAt = 0;
-          if (sequence >= serverUpdateSequence) {
-            if (server !== using) console.info('[gd-server] using', servers[using]);
-            server = using;
-            serverUpdateSequence = sequence;
+          if (sessionKey) {
+            if (response.ok) {
+              sessionRoutes.set(sessionKey, using);
+              if (sessionRoutes.size > 4096) sessionRoutes.delete(sessionRoutes.keys().next().value);
+            }
           }
+          if (response.ok) {
+            if (using === 0) updatePrimaryRetry(0, sequence);
+            updateServer(using, sequence);
+          }
+          // A known TCP/UDP session must never migrate to another relay: the
+          // relay owns its socket state and cannot transfer it to another host.
           return response;
         } catch (error) {
           if (signal?.aborted) throw error;
           lastError = error;
-          if (using === 0) retryPrimaryAt = Date.now() + PRIMARY_RETRY_INTERVAL;
+          if (using === 0) updatePrimaryRetry(Date.now() + PRIMARY_RETRY_INTERVAL, sequence);
+          // Network errors are ambiguous: the relay may have accepted bytes
+          // before the response was lost. Keep this session pinned and do not
+          // replay its TCP/UDP payload on a different relay.
+          if (sessionKey || knownSession) throw error;
           if (offset + 1 < servers.length) {
             console.warn('[gd-server] VNET request failed on', servers[using], '; trying the next relay:', error?.message || error);
           }
@@ -79,7 +118,36 @@ const GD_FILES = ["https://cdn.jsdelivr.net/gh/Ale7208/Geode-Webport@main/", "ht
       if (lastResponse) return lastResponse;
       throw lastError || new Error('[gd-server] all configured relays failed');
     }
-    const absolute = new URL(url, document.baseURI).href, host = files.findIndex(prefix => absolute.startsWith(prefix));
+
+    // Mod management is HTTP, not VNET. It has independent failover so a
+    // configured primary that cannot answer /mods/* does not block the local relay.
+    const modServer = servers.findIndex(prefix => absolute.startsWith(prefix + 'mods/'));
+    if (modServer >= 0) {
+      const path = absolute.slice(servers[modServer].length);
+      const sequence = ++requestSequence;
+      let lastResponse = null, lastError = null;
+      for (let offset = 0; offset < servers.length; offset++) {
+        const using = (modServer + offset) % servers.length;
+        try {
+          const target = servers[using] + path;
+          const inputForAttempt = relayRequest(input, init, target);
+          const response = await nativeFetch(inputForAttempt, init);
+          if (retryRelayAdmin(response.status) && offset + 1 < servers.length) {
+            lastResponse = response;
+            continue;
+          }
+          if (response.ok) updateServer(using, sequence);
+          return response;
+        } catch (error) {
+          if (init?.signal?.aborted || request?.signal?.aborted) throw error;
+          lastError = error;
+        }
+      }
+      if (lastResponse) return lastResponse;
+      throw lastError || new Error('[gd-server] all mod relay requests failed');
+    }
+
+    const host = files.findIndex(prefix => absolute.startsWith(prefix));
     if (host < 0 || (request?.method || init?.method || 'GET').toUpperCase() !== 'GET') return nativeFetch(input, init);
     const path = absolute.slice(files[host].length);
     let last, failed = false;
@@ -97,7 +165,6 @@ const GD_FILES = ["https://cdn.jsdelivr.net/gh/Ale7208/Geode-Webport@main/", "ht
     if (last instanceof Response) return last;
     throw last;
   };
-})();
 </script><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Geometry Dash / Geode</title>
 <style>
@@ -1174,7 +1241,7 @@ const PORT_ENV = { GD_PORT_STEAM: 'offline', GD_PORT_APPID: '322170', GD_PORT_GU
       await migrateGDSaves();
       await configureGDMemorySettings();
       await applyGDPortPolicy();
-      if (await gdServerReady) await reconcileSavedMods().catch(error => console.warn('[mods] installed mods were not checked:', error.message || error));
+      if (gdServerConfigured) await reconcileSavedMods().catch(error => console.warn('[mods] installed mods were not checked:', error.message || error));
       await startAudio(M); // Sound resumes on a normal game interaction if autoplay is blocked.
       await loadRuntime();
       GD_Port(M).catch(e => { if (M.runtimeDisposed) return; status('Failed to start: ' + e); console.error(String(e && e.stack || e)); if (globalThis.__rxcSink) globalThis.__rxcSink.push('[web] main thread crashed: ' + (e && e.stack ? e.stack : e)); });
