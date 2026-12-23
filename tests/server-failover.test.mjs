@@ -31,6 +31,7 @@ function createHarness(handler) {
     URLSearchParams,
     Request,
     Response,
+    Headers,
     AbortController,
     DOMException,
     document,
