@@ -40,7 +40,7 @@ Online features, including online levels and Geode/Globed networking, use a rela
 
 **Online play is configured to use the public external relay `https://gdserver.chedar.dev/` by default.** You do not need to install or host anything to try online features. This relay is operated by a third party, so its availability and access policy may change.
 
-The page also keeps `http://127.0.0.1:8120/` as an automatic fallback. If the external relay is unavailable, the page checks for a relay running on your own computer. If online features stop working and you are not running your own relay, simply try again later.
+The page also keeps `http://127.0.0.1:8120/` as an automatic fallback. Before every new VNET/online request, it checks all configured relays in parallel and selects the first one responding to `/mods/status`. This lets it return to the public relay or recover a local relay during the same session without reloading the page. If a VNET request itself fails, the next request checks the relays again and can select the other available server. If no relay responds, that request fails; online features can work again as soon as a later request finds a recovered relay.
 
 Using `relay.py` is completely optional. It is only needed if you want to provide your own fallback relay or use a different relay instead of relying on the public server.
 
@@ -60,7 +60,7 @@ By default, it listens on:
 http://127.0.0.1:8120/
 ```
 
-When the page is opened on the same computer, it checks the public relay first and can use this local relay if the public one is unavailable. If the public relay becomes unavailable during a session, the page switches to the local fallback for subsequent network requests.
+When the page is opened on the same computer, every new online request checks the public relay and local fallback in parallel, preferring the public relay when both respond. If either relay becomes unavailable or recovers during a session, a later online request can automatically select the currently responding relay.
 
 ### Optional: host your own relay
 
