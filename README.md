@@ -28,26 +28,6 @@ Then open `http://localhost:8000/` in a browser. The first load requires an Inte
 
 Online features use the public external relay `https://gdserver.chedar.dev/` by default. You do not need to run `relay.py` to use that server. See [Online Features and Relay](#online-features-and-relay) for fallback behavior and optional self-hosting.
 
-## Getting Started
-
-There is currently no public hosted-play URL for this repository. You can run your own copy locally or deploy it to a static hosting provider.
-
-### Running locally
-
-The page should be served over HTTP rather than opened directly as a local file. From the repository directory, run:
-
-```bash
-python -m http.server 8000
-```
-
-Then open:
-
-```text
-http://localhost:8000/
-```
-
-The first load needs an Internet connection to download the game files.
-
 ## Online Features and Relay
 
 Online features, including online levels and Geode/Globed networking, use a relay because browsers cannot provide the raw network connections required by these services.
