@@ -235,7 +235,15 @@ test('does not migrate an established TCP session after its relay returns 5xx', 
 
   const pinned = await sandbox.fetch('vnet', { method: 'POST', headers, body: 'next packet' });
   assert.equal(pinned.status, 503);
-  assert.deepEqual(calls.map(call => call.url), [external + 'vnet', external + 'vnet']);
+  // The failed existing session stays on the primary, but new sessions should
+  // observe the cooldown and start on the fallback instead of hammering it.
+  const nextSession = await sandbox.fetch('vnet', {
+    method: 'POST', headers: sessionHeaders('203'), body: 'new connection',
+  });
+  assert.equal(nextSession.status, 200);
+  assert.deepEqual(calls.map(call => call.url), [
+    external + 'vnet', external + 'vnet', local + 'vnet',
+  ]);
 });
 
 test('keeps a session pinned after an ambiguous network failure instead of replaying bytes', async () => {
