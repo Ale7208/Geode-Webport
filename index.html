@@ -12,12 +12,23 @@ const GD_FILES = ["https://cdn.jsdelivr.net/gh/Ale7208/Geode-Webport@main/", "ht
   let server = 0;
   Object.defineProperty(globalThis, 'GD_SERVER_URL', { get: () => servers[server] });
   globalThis.GD_FILE_HOSTS = files;
-  globalThis.gdServerReady = (async () => {
-    const answers = servers.map(url => nativeFetch(url + 'mods/status', { cache: 'no-store', signal: AbortSignal.timeout(5000) }).then(r => r.ok, () => false));
-    for (let i = 0; i < servers.length; i++) if (await answers[i]) { server = i; return servers[i]; }
-    console.warn('[gd-server] no GD server answered (' + servers.join(', ') + '): the game starts without online play. Run relay.py from https://github.com/Ale7208/Geode-Webport to play online.');
+  const checkGDServers = async () => {
+    const answers = await Promise.all(servers.map(url =>
+      nativeFetch(url + 'mods/status', { cache: 'no-store', signal: AbortSignal.timeout(5000) }).then(r => r.ok, () => false)
+    ));
+    for (let i = 0; i < servers.length; i++) {
+      if (answers[i]) {
+        if (server !== i) console.info('[gd-server] using', servers[i]);
+        server = i;
+        return servers[i];
+      }
+    }
     return null;
-  })();
+  };
+  globalThis.gdServerReady = checkGDServers().then(url => {
+    if (!url) console.warn('[gd-server] no GD server answered (' + servers.join(', ') + '): the game starts without online play. Run relay.py from https://github.com/Ale7208/Geode-Webport to play online.');
+    return url;
+  });
   if (globalThis.AudioWorklet) {
     const addModule = AudioWorklet.prototype.addModule;
     AudioWorklet.prototype.addModule = function (url, options) {
@@ -33,10 +44,16 @@ const GD_FILES = ["https://cdn.jsdelivr.net/gh/Ale7208/Geode-Webport@main/", "ht
   globalThis.fetch = async (input, init) => {
     const request = input instanceof Request ? input : null, url = request ? request.url : String(input);
     if (url === 'vnet') {
+      if (init?.signal?.aborted) throw init.signal.reason || new DOMException('The operation was aborted.', 'AbortError');
+      const available = await checkGDServers();
+      if (!available) throw new Error('[gd-server] no relay is currently reachable: ' + servers.join(', '));
       const using = server;
       try { return await nativeFetch(servers[using] + 'vnet', init); }
       catch (error) {
-        if (!init?.signal?.aborted && servers.length > 1 && using === server) { server = (using + 1) % servers.length; console.warn('[gd-server] switching to', servers[server]); }
+        if (!init?.signal?.aborted && servers.length > 1 && using === server) {
+          server = (using + 1) % servers.length;
+          console.warn('[gd-server] VNET request failed; the next online request will recheck all relays. Current fallback:', servers[server]);
+        }
         throw error;
       }
     }
