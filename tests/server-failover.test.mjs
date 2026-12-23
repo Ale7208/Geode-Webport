@@ -4,7 +4,9 @@ import { test } from 'node:test';
 import vm from 'node:vm';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-const bootstrap = html.match(/<script>([\\s\\S]*?)<\\/script>/)?.[1];
+const scriptStart = html.indexOf('<script>');
+const scriptEnd = html.indexOf('</script>', scriptStart);
+const bootstrap = scriptStart < 0 || scriptEnd < 0 ? null : html.slice(scriptStart + '<script>'.length, scriptEnd);
 assert.ok(bootstrap, 'index.html must contain its server bootstrap script');
 
 function createHarness(handler) {
