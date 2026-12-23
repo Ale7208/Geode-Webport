@@ -35,7 +35,7 @@ const GD_FILES = ["https://cdn.jsdelivr.net/gh/Ale7208/Geode-Webport@main/", "ht
     const request = input instanceof Request ? input : null, url = request ? request.url : String(input);
     const isVnet = url === 'vnet' || (request && url === new URL('vnet', document.baseURI).href);
     if (isVnet) {
-      const signal = init?.signal || request?.signal;
+      const signal = init && Object.prototype.hasOwnProperty.call(init, 'signal') ? init.signal : request?.signal;
       const throwIfAborted = () => {
         if (signal?.aborted) throw signal.reason || new DOMException('The operation was aborted.', 'AbortError');
       };
@@ -46,7 +46,6 @@ const GD_FILES = ["https://cdn.jsdelivr.net/gh/Ale7208/Geode-Webport@main/", "ht
       // Each request keeps its own relay order. The primary is retried periodically
       // while a fallback is active, and only the newest successful request updates
       // the shared URL used by mod-management requests.
-      // only after a relay returns a non-retryable HTTP response.
       for (let offset = 0; offset < servers.length; offset++) {
         throwIfAborted();
         const using = (startServer + offset) % servers.length;
