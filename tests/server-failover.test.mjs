@@ -219,15 +219,21 @@ test('pins a TCP session to the relay that accepted its first successful exchang
 });
 
 test('does not migrate an established TCP session after its relay returns 5xx', async () => {
+  let primaryCalls = 0;
   const { sandbox, calls } = createHarness(async ({ url }) => {
-    if (url === external + 'vnet') return new Response('ok', { status: 200 });
-    return new Response('unexpected', { status: 200 });
+    if (url === external + 'vnet') {
+      primaryCalls++;
+      return primaryCalls === 1
+        ? new Response('ok', { status: 200 })
+        : new Response('upstream failed', { status: 503 });
+    }
+    return new Response('unexpected fallback', { status: 200 });
   });
   const headers = sessionHeaders('202');
   assert.equal((await sandbox.fetch('vnet', { method: 'POST', headers, body: 'hello' })).status, 200);
 
   const pinned = await sandbox.fetch('vnet', { method: 'POST', headers, body: 'next packet' });
-  assert.equal(pinned.status, 200);
+  assert.equal(pinned.status, 503);
   assert.deepEqual(calls.map(call => call.url), [external + 'vnet', external + 'vnet']);
 });
 
