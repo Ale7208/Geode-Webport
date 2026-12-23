@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { test } from 'node:test';
 import vm from 'node:vm';
 
@@ -317,12 +318,14 @@ test('does not expose a false gdServerReady health promise', async () => {
 });
 
 
-test('does not hammer the primary during its 15-second cooldown when fallback also fails', async () => {
+test('respects the primary cooldown and automatically retries it for new sessions', async () => {
   let primaryCalls = 0, fallbackCalls = 0;
   const { sandbox, calls } = createHarness(async ({ url }) => {
     if (url === external + 'vnet') {
       primaryCalls++;
-      return new Response('primary busy', { status: 502 });
+      return new Response(primaryCalls === 1 ? 'primary busy' : 'recovered', {
+        status: primaryCalls === 1 ? 502 : 200,
+      });
     }
     if (url === local + 'vnet') {
       fallbackCalls++;
@@ -332,12 +335,21 @@ test('does not hammer the primary during its 15-second cooldown when fallback al
     }
     throw new Error('Unexpected URL: ' + url);
   });
+  let now = Date.now();
+  sandbox.Date = class extends Date { static now() { return now; } };
 
   assert.equal((await sandbox.fetch('vnet', { method: 'POST', body: 'first' })).status, 200);
   assert.equal((await sandbox.fetch('vnet', { method: 'POST', body: 'second' })).status, 503);
   assert.equal(primaryCalls, 1);
   assert.equal(fallbackCalls, 2);
-  assert.deepEqual(calls.map(call => call.url), [external + 'vnet', local + 'vnet', local + 'vnet']);
+
+  now += 16000;
+  assert.equal((await sandbox.fetch('vnet', { method: 'POST', body: 'after recovery window' })).status, 200);
+  assert.equal(primaryCalls, 2);
+  assert.equal(fallbackCalls, 2);
+  assert.deepEqual(calls.map(call => call.url), [
+    external + 'vnet', local + 'vnet', local + 'vnet', external + 'vnet',
+  ]);
 });
 
 test('mod-management success does not mark the VNET primary as healthy', async () => {
@@ -388,4 +400,67 @@ test('retries a relay-origin 403 while preserving client-error classification', 
   const response = await sandbox.fetch('vnet', { method: 'POST', body: 'payload' });
   assert.equal(response.status, 200);
   assert.deepEqual(calls.map(call => call.url), [external + 'vnet', local + 'vnet']);
+});
+
+
+test('routes a real HTTP VNET session through one relay without migrating it', async () => {
+  const primaryRequests = [], fallbackRequests = [];
+  let primaryCalls = 0;
+  const readRequest = req => new Promise((resolve, reject) => {
+    const chunks = [];
+    req.on('data', chunk => chunks.push(chunk));
+    req.on('end', () => resolve({
+      path: req.url,
+      host: req.headers['x-vnet-host'],
+      port: req.headers['x-vnet-port'],
+      body: Buffer.concat(chunks).toString(),
+    }));
+    req.on('error', reject);
+  });
+  const primary = createServer(async (req, res) => {
+    primaryRequests.push(await readRequest(req));
+    primaryCalls++;
+    res.writeHead(primaryCalls === 1 ? 502 : 200);
+    res.end(primaryCalls === 1 ? 'primary unavailable' : 'primary ok');
+  });
+  const fallback = createServer(async (req, res) => {
+    fallbackRequests.push(await readRequest(req));
+    res.writeHead(200);
+    res.end('fallback ok');
+  });
+  const listen = server => new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => resolve(`http://127.0.0.1:${server.address().port}/`));
+  });
+  const close = server => new Promise(resolve => server.close(resolve));
+
+  const primaryUrl = await listen(primary);
+  const fallbackUrl = await listen(fallback);
+  try {
+    const document = {
+      baseURI: 'https://game.example/',
+      createElement: () => ({ href: '' }),
+      head: { prepend(base) { document.baseURI = base.href; } },
+    };
+    const search = new URLSearchParams({ server: primaryUrl + ',' + fallbackUrl }).toString();
+    const sandbox = {
+      URL, URLSearchParams, Request, Response, Headers, AbortController, DOMException,
+      document,
+      location: { href: 'http://127.0.0.1/game/', protocol: 'http:', search: '?' + search },
+      fetch: globalThis.fetch,
+      console: { info() {}, warn() {}, error() {} },
+    };
+    vm.runInNewContext(bootstrap, sandbox, { filename: 'index.html#http-integration' });
+    const headers = sessionHeaders('909');
+
+    assert.equal((await sandbox.fetch('vnet', { method: 'POST', headers, body: 'first packet' })).status, 200);
+    assert.equal((await sandbox.fetch('vnet', { method: 'POST', headers, body: 'second packet' })).status, 200);
+    assert.deepEqual(primaryRequests.map(request => request.body), ['first packet']);
+    assert.deepEqual(fallbackRequests.map(request => request.body), ['first packet', 'second packet']);
+    assert.equal(primaryRequests[0].host, headers['X-Vnet-Host']);
+    assert.equal(fallbackRequests.every(request => request.host === headers['X-Vnet-Host']), true);
+    assert.equal(fallbackRequests.every(request => request.port === '443'), true);
+  } finally {
+    await Promise.all([close(primary), close(fallback)]);
+  }
 });
