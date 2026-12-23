@@ -47,7 +47,8 @@ const GD_FILES = ["https://cdn.jsdelivr.net/gh/Ale7208/Geode-Webport@main/", "ht
       if (init?.signal?.aborted) throw init.signal.reason || new DOMException('The operation was aborted.', 'AbortError');
       const available = await checkGDServers();
       if (!available) throw new Error('[gd-server] no relay is currently reachable: ' + servers.join(', '));
-      const using = server;
+      const using = servers.indexOf(available);
+      server = using;
       try { return await nativeFetch(servers[using] + 'vnet', init); }
       catch (error) {
         if (!init?.signal?.aborted && servers.length > 1 && using === server) {
