@@ -98,11 +98,13 @@ test('does not retry non-recoverable VNET HTTP errors', async () => {
   assert.equal(calls.length, 1);
 });
 
-test('preserves Request method, body and signal when routing VNET', async () => {
-  let receivedBody;
-  const { sandbox, calls } = createHarness(async ({ input }) => {
-    if (input instanceof Request) receivedBody = await input.clone().text();
-    return new Response('ok', { status: 200 });
+test('preserves Request method and body across a VNET fallback retry', async () => {
+  const receivedBodies = [];
+  const { sandbox, calls } = createHarness(async ({ input, url }) => {
+    if (input instanceof Request) receivedBodies.push(await input.clone().text());
+    return url === external + 'vnet'
+      ? new Response('upstream unavailable', { status: 502 })
+      : new Response('ok', { status: 200 });
   });
   const request = new Request(new URL('vnet', sandbox.document.baseURI), {
     method: 'POST',
@@ -113,9 +115,9 @@ test('preserves Request method, body and signal when routing VNET', async () => 
   const response = await sandbox.fetch(request);
 
   assert.equal(response.status, 200);
-  assert.equal(receivedBody, 'request-body');
-  assert.equal(calls[0].method, 'POST');
-  assert.equal(calls[0].url, external + 'vnet');
+  assert.deepEqual(receivedBodies, ['request-body', 'request-body']);
+  assert.deepEqual(calls.map(call => call.method), ['POST', 'POST']);
+  assert.deepEqual(calls.map(call => call.url), [external + 'vnet', local + 'vnet']);
 });
 
 test('does not retry when the caller aborts a Request', async () => {
@@ -131,6 +133,25 @@ test('does not retry when the caller aborts a Request', async () => {
 
   await assert.rejects(sandbox.fetch(request));
   assert.equal(calls.length, 0);
+});
+
+test('does not start a fallback when the caller aborts during the primary request', async () => {
+  const controller = new AbortController();
+  let calls = 0;
+  const { sandbox } = createHarness(async () => {
+    calls++;
+    controller.abort();
+    return new Response('upstream unavailable', { status: 502 });
+  });
+  const request = new Request(new URL('vnet', sandbox.document.baseURI), {
+    method: 'POST',
+    body: 'payload',
+    duplex: 'half',
+    signal: controller.signal,
+  });
+
+  await assert.rejects(sandbox.fetch(request));
+  assert.equal(calls, 1);
 });
 
 test('does not retry when the caller aborts through init.signal', async () => {
@@ -171,4 +192,5 @@ test('concurrent requests keep independent retry order', async () => {
   assert.equal(calls.filter(call => call.url === external + 'vnet').length, 2);
   assert.equal(calls.filter(call => call.url === local + 'vnet').length, 1);
   assert.equal(calls.some(call => call.url.endsWith('/mods/status')), false);
+  assert.equal(sandbox.GD_SERVER_URL, external);
 });
