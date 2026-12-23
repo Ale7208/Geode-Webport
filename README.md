@@ -40,7 +40,7 @@ Online features, including online levels and Geode/Globed networking, use a rela
 
 **Online play is configured to use the public external relay `https://gdserver.chedar.dev/` by default.** You do not need to install or host anything to try online features. This relay is operated by a third party, so its availability and access policy may change.
 
-The page also keeps `http://127.0.0.1:8120/` as an automatic fallback. New VNET sessions try the configured primary relay first and may use the next relay after a retryable HTTP response (403, 408, 425, 429, or 5xx). Each TCP/UDP session is pinned to the relay that accepted it: an established session is never moved to another relay because relay-side socket state cannot be transferred. If a network error makes delivery ambiguous, that session stays pinned and the request is surfaced as failed instead of replaying its bytes elsewhere. New sessions retry the primary at most once every 15 seconds while a fallback is active, allowing recovery without reloading. The `/mods/*` HTTP endpoints have separate failover and do not depend on VNET health. The page does not treat `/mods/status` as proof that VNET works. Caller cancellations are not retried.
+The page also keeps `http://127.0.0.1:8120/` as an automatic fallback. New VNET sessions try the configured primary relay first and may use the next relay after a retryable HTTP response (policy-related 403, 408, 425, 429, or any 5xx). Known malformed TLS requests and invalid destinations are not retried. Each TCP/UDP session is pinned to the relay that accepted it: an established session is never moved to another relay because relay-side socket state cannot be transferred. If a network error makes delivery ambiguous, that session stays pinned and the request is surfaced as failed instead of replaying its bytes elsewhere. New sessions retry the primary at most once every 15 seconds while a fallback is active, allowing recovery without reloading. The `/mods/*` HTTP endpoints have separate failover and do not depend on VNET health. The page does not treat `/mods/status` as proof that VNET works. Caller cancellations are not retried.
 
 Using `relay.py` is completely optional. It is only needed if you want to provide your own fallback relay or use a different relay instead of relying on the public server.
 
@@ -133,7 +133,7 @@ Run the VNET failover regression tests with Node.js 20 or newer:
 node --test tests/server-failover.test.mjs
 ```
 
-The tests cover HTTP and network failures, request cancellation, Request body preservation, false-positive health checks, and concurrent failover.
+The tests cover relay failover, all 5xx classes, retryable versus malformed-request 403 responses, session affinity, ambiguous network failures, primary recovery cooldown, `/mods/*` fallback, request cancellation, Request body preservation, and concurrent requests.
 
 ## Browser Compatibility
 
