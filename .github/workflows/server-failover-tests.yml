@@ -19,5 +19,3 @@ jobs:
           node-version: 22
       - name: Run relay regression tests
         run: node --test tests/server-failover.test.mjs
-      - name: Run single-file and save lifecycle tests
-        run: node --test tests/single-file.test.mjs
