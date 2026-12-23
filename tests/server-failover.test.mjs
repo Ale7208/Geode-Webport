@@ -307,3 +307,43 @@ test('does not expose a false gdServerReady health promise', async () => {
   assert.equal(sandbox.gdServerReady, undefined);
   assert.equal(sandbox.gdServerConfigured, true);
 });
+
+
+test('does not hammer the primary during its 15-second cooldown when fallback also fails', async () => {
+  let primaryCalls = 0, fallbackCalls = 0;
+  const { sandbox, calls } = createHarness(async ({ url }) => {
+    if (url === external + 'vnet') {
+      primaryCalls++;
+      return new Response('primary busy', { status: 502 });
+    }
+    if (url === local + 'vnet') {
+      fallbackCalls++;
+      return new Response(fallbackCalls === 1 ? 'ok' : 'fallback busy', {
+        status: fallbackCalls === 1 ? 200 : 503,
+      });
+    }
+    throw new Error('Unexpected URL: ' + url);
+  });
+
+  assert.equal((await sandbox.fetch('vnet', { method: 'POST', body: 'first' })).status, 200);
+  assert.equal((await sandbox.fetch('vnet', { method: 'POST', body: 'second' })).status, 503);
+  assert.equal(primaryCalls, 1);
+  assert.equal(fallbackCalls, 2);
+  assert.deepEqual(calls.map(call => call.url), [external + 'vnet', local + 'vnet', local + 'vnet']);
+});
+
+test('mod-management success does not mark the VNET primary as healthy', async () => {
+  const { sandbox, calls } = createHarness(async ({ url }) => {
+    if (url === external + 'mods/status') return new Response('ok', { status: 200 });
+    if (url === external + 'vnet') return new Response('primary down', { status: 502 });
+    if (url === local + 'vnet') return new Response('ok', { status: 200 });
+    throw new Error('Unexpected URL: ' + url);
+  });
+
+  assert.equal((await sandbox.fetch(external + 'mods/status')).status, 200);
+  assert.equal(sandbox.GD_SERVER_URL, external);
+  assert.equal((await sandbox.fetch('vnet', { method: 'POST', body: 'payload' })).status, 200);
+  assert.deepEqual(calls.map(call => call.url), [
+    external + 'mods/status', external + 'vnet', local + 'vnet',
+  ]);
+});
