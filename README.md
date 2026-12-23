@@ -36,11 +36,17 @@ The first load needs an Internet connection to download the game files.
 
 ## Online Features and Relay
 
-Online features, including online level services and Geode/Globed networking, require a relay because browsers cannot provide the raw network connections used by these services.
+Online features, including online levels and Geode/Globed networking, use a relay because browsers cannot provide the raw network connections required by these services.
 
-`relay.py` is the project's relay server. It requires Python 3.9 or newer and has no third-party Python dependencies.
+**Online play is configured to use the public external relay `https://gdserver.chedar.dev/` by default.** You do not need to install or host anything to try online features. This relay is operated by a third party, so its availability and access policy may change.
 
-### Running a relay locally
+The page also keeps `http://127.0.0.1:8120/` as an automatic fallback. If the external relay is unavailable, the page checks for a relay running on your own computer. If online features stop working and you are not running your own relay, simply try again later.
+
+Using `relay.py` is completely optional. It is only needed if you want to provide your own fallback relay or use a different relay instead of relying on the public server.
+
+`relay.py` requires Python 3.9 or newer and has no third-party Python dependencies.
+
+### Optional: run your own local fallback
 
 From the repository directory, run:
 
@@ -54,11 +60,11 @@ By default, it listens on:
 http://127.0.0.1:8120/
 ```
 
-This is the address configured in `index.html` by default, so the page and relay work together when they are running on the same computer.
+When the page is opened on the same computer, it checks the public relay first and can use this local relay if the public one is unavailable. If the public relay becomes unavailable during a session, the page switches to the local fallback for subsequent network requests.
 
-### Hosting a relay
+### Optional: host your own relay
 
-To let a hosted webport use your relay, run:
+If you want to provide a relay for a hosted webport, run:
 
 ```bash
 python relay.py --host 0.0.0.0 --allow-origin https://your-site.example
@@ -83,21 +89,21 @@ https://your-relay.example/healthz
 | `--any-host` | Allows connections to any public HTTPS host instead of the built-in service allowlist. |
 | `--verbose` | Logs every request. |
 
-### Pointing the page at a relay
+### Using a different relay
 
-Edit `GD_SERVER` near the beginning of `index.html`. It accepts a list of relay addresses:
+Edit `GD_SERVER` near the beginning of `index.html`. It accepts a list of relay addresses, checked in order:
 
 ```js
 const GD_SERVER = ["https://your-relay.example/", "http://127.0.0.1:8120/"];
 ```
 
-The page checks the listed relays and uses the first one that responds. You can also test a relay without editing the file by opening the page with the `?server=` parameter:
+You can also choose a relay without editing the file by opening the page with the `?server=` parameter:
 
 ```text
 https://your-site.example/?server=https://your-relay.example/
 ```
 
-If no relay responds, online functionality will be unavailable.
+If neither the public relay nor an available fallback responds, online functionality will be unavailable. You can simply try again later or optionally configure your own relay.
 
 ## Hosting Your Own Copy
 
@@ -107,7 +113,7 @@ You can host the webport on a static hosting provider, such as GitHub Pages or a
 2. Make sure the game files remain accessible through the configured CDN sources.
 3. If you use a fork, update the `GD_FILES` list near the beginning of `index.html` so it points to your own repository.
 4. Deploy the site and open its URL.
-5. If you want online features, deploy a relay separately and configure `GD_SERVER` with its HTTPS address.
+5. Online features use the public external relay by default. Deploy a relay only if you want to provide your own fallback or use a different server.
 
 Keep the `.gitattributes` file in the repository. It prevents Git from rewriting line endings in game files on Windows, which can otherwise cause loading errors such as `RuntimeError: null function`.
 
@@ -117,7 +123,7 @@ Keep the `.gitattributes` file in the repository. It prevents Git from rewriting
 - JavaScript enabled.
 - WebAssembly support.
 - An Internet connection for the initial game-file download and online features.
-- A running relay server for online features.
+- No relay setup is required to use the default public online server. Running `relay.py` locally is optional.
 
 ## Browser Compatibility
 
@@ -150,9 +156,9 @@ The game can also be used on phones and tablets. Performance and controls may va
 
 **The game gets stuck during the first load:** Check your Internet connection and make sure the configured CDN sources are reachable.
 
-**Online features do not work:** Make sure `relay.py` is running, or check that your hosted relay is reachable over HTTPS.
+**Online features do not work:** The public relay may be temporarily unavailable. Try again later. If you want a local fallback, run `python relay.py` on the same computer as the browser.
 
-**The relay cannot be reached:** Verify the relay URL in `GD_SERVER`, the hosting platform's port configuration, and the allowed website origins.
+**Your own relay cannot be reached:** Verify the relay URL in `GD_SERVER`, the hosting platform's port configuration, and the allowed website origins.
 
 **Game files fail to load on a fork:** Check the `GD_FILES` URLs in `index.html` and make sure they point to the repository containing the game files.
 
