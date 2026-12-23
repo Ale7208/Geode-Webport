@@ -69,14 +69,27 @@ const GD_FILES = ["https://cdn.jsdelivr.net/gh/Ale7208/Geode-Webport@main/", "ht
       const port = headers.get('X-Vnet-Port');
       const sessionKey = destination && port ? destination + '\\u0000' + port : null;
       const sequence = ++requestSequence;
-      const knownSession = sessionKey !== null && sessionRoutes.has(sessionKey);
-      const pinnedServer = knownSession ? sessionRoutes.get(sessionKey) : null;
-      const startServer = knownSession ? pinnedServer : (server !== 0 && Date.now() < retryPrimaryAt ? server : 0);
+      const now = Date.now();
+      for (const [key, route] of sessionRoutes) {
+        if (now - route.touched > route.ttl) sessionRoutes.delete(key);
+      }
+      const existingRoute = sessionKey === null ? null : sessionRoutes.get(sessionKey);
+      const knownSession = existingRoute !== undefined && existingRoute !== null;
+      const pinnedServer = knownSession ? existingRoute.server : null;
+      if (knownSession) existingRoute.touched = now;
+      const startServer = knownSession ? pinnedServer : (server !== 0 && now < retryPrimaryAt ? server : 0);
+      // During the 15-second recovery cooldown, do not probe the primary again
+      // just because a fallback relay also failed. Only new sessions may probe it.
+      const relayOrder = knownSession ? [pinnedServer] : startServer === 0
+        ? servers.map((_, index) => index)
+        : [startServer, ...servers.map((_, index) => index).filter(index => index !== 0 && index !== startServer)];
       let lastResponse = null, lastError = null;
-      for (let offset = 0; offset < (knownSession ? 1 : servers.length); offset++) {
+      for (let offset = 0; offset < relayOrder.length; offset++) {
         throwIfAborted();
-        const using = (startServer + offset) % servers.length;
-        if (sessionKey && !knownSession) sessionRoutes.set(sessionKey, using);
+        const using = relayOrder[offset];
+        if (sessionKey && !knownSession) {
+          sessionRoutes.set(sessionKey, { server: using, touched: Date.now(), ttl: port === '53' ? 10000 : 60000 });
+        }
         try {
           const target = servers[using] + 'vnet';
           const inputForAttempt = relayRequest(input, init, target);
@@ -89,11 +102,8 @@ const GD_FILES = ["https://cdn.jsdelivr.net/gh/Ale7208/Geode-Webport@main/", "ht
             console.warn('[gd-server] VNET returned HTTP', response.status, 'from', servers[using], '; trying the next relay');
             continue;
           }
-          if (sessionKey) {
-            if (response.ok) {
-              sessionRoutes.set(sessionKey, using);
-              if (sessionRoutes.size > 4096) sessionRoutes.delete(sessionRoutes.keys().next().value);
-            }
+          if (sessionKey && response.ok) {
+            sessionRoutes.set(sessionKey, { server: using, touched: Date.now(), ttl: port === '53' ? 10000 : 60000 });
           }
           if (response.ok) {
             if (using === 0) updatePrimaryRetry(0, sequence);
@@ -136,7 +146,8 @@ const GD_FILES = ["https://cdn.jsdelivr.net/gh/Ale7208/Geode-Webport@main/", "ht
             lastResponse = response;
             continue;
           }
-          if (response.ok) updateServer(using, sequence);
+          // HTTP administration responses do not prove that VNET works and
+          // must not change the relay preference used by new TCP/UDP sessions.
           return response;
         } catch (error) {
           if (init?.signal?.aborted || request?.signal?.aborted) throw error;
