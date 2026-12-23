@@ -684,6 +684,7 @@ const PORT_ENV = { GD_PORT_STEAM: 'offline', GD_PORT_APPID: '322170', GD_PORT_GU
     });
   };
   addEventListener('pagehide', event => {
+    flushGameState();
     if (event.persisted) return;
     // Unwind suspended native stacks only after navigation was confirmed.
     M?.disposeRuntime?.();
@@ -695,7 +696,23 @@ const PORT_ENV = { GD_PORT_STEAM: 'offline', GD_PORT_APPID: '322170', GD_PORT_GU
     window.rxcAudioLevel = null;
   });
   const requestSave = urgent => { if (!engineExited && M && M._rxc_gd_request_save) M._rxc_gd_request_save(urgent ? 1 : 0); };
-  addEventListener('beforeunload', e => { if (started || modWorkPending()) { requestSave(true); e.preventDefault(); e.returnValue = ''; } });
+  // Start the native save and flush dirty persistent files as early as possible.
+  // Browsers do not wait for arbitrary async work during pagehide/beforeunload,
+  // so visibilitychange is also used while the document is still active.
+  function flushGameState() {
+    try { requestSave(true); } catch (error) { console.warn('[save] native save request failed:', error); }
+    try { globalThis.__gdSaveLearned?.(); } catch (error) { console.warn('[save] learned data flush failed:', error); }
+    try {
+      const pending = M?.flushPersistentFiles?.();
+      if (pending?.catch) pending.catch(error => console.warn('[save] persistent file flush failed:', error));
+    } catch (error) { console.warn('[save] persistent file flush failed:', error); }
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushGameState(); });
+  addEventListener('beforeunload', e => {
+    if (started || modWorkPending()) flushGameState();
+    // Only interrupt navigation while an installation job is actively running.
+    if (modWorkPending()) { e.preventDefault(); e.returnValue = ''; }
+  });
   const q = new URLSearchParams(location.search);
   // Resolve against the deployed page, including hosts serving /games/gd/.
   const siteRoot = new URL(document.baseURI);
@@ -1205,6 +1222,7 @@ const PORT_ENV = { GD_PORT_STEAM: 'offline', GD_PORT_APPID: '322170', GD_PORT_GU
     const cur = globalThis.__rxcPrograms; if (!cur || !cur.length) return;
     try { const all = new Set(loadLearned()); for (const k of cur) all.add(k); localStorage.setItem(PROG_KEY, JSON.stringify([...all].slice(-8000))); } catch (e) {}
   };
+  globalThis.__gdSaveLearned = saveLearned;
 
   // ---- start
   const bar = $('bar').firstElementChild;
