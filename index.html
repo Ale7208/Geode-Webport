@@ -95,10 +95,12 @@ const GD_FILES = ["https://cdn.jsdelivr.net/gh/Ale7208/Geode-Webport@main/", "ht
           const inputForAttempt = relayRequest(input, init, target);
           const response = await nativeFetch(inputForAttempt, init);
           throwIfAborted();
-          if (retryVnet(response.status) && !knownSession && offset + 1 < servers.length) {
+          if (retryVnet(response.status) && using === 0) {
+            updatePrimaryRetry(Date.now() + PRIMARY_RETRY_INTERVAL, sequence);
+          }
+          if (retryVnet(response.status) && !knownSession && offset + 1 < relayOrder.length) {
             lastResponse = response;
             if (sessionKey) sessionRoutes.delete(sessionKey);
-            if (using === 0) updatePrimaryRetry(Date.now() + PRIMARY_RETRY_INTERVAL, sequence);
             console.warn('[gd-server] VNET returned HTTP', response.status, 'from', servers[using], '; trying the next relay');
             continue;
           }
