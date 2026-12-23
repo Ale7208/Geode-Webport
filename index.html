@@ -77,7 +77,7 @@ const GD_FILES = ["https://cdn.jsdelivr.net/gh/Ale7208/Geode-Webport@main/", "ht
       const knownSession = existingRoute !== undefined && existingRoute !== null;
       const pinnedServer = knownSession ? existingRoute.server : null;
       if (knownSession) existingRoute.touched = now;
-      const startServer = knownSession ? pinnedServer : (server !== 0 && now < retryPrimaryAt ? server : 0);
+      const startServer = knownSession ? pinnedServer : (now < retryPrimaryAt && servers.length > 1 ? (server !== 0 ? server : 1) : 0);
       // During the 15-second recovery cooldown, do not probe the primary again
       // just because a fallback relay also failed. Only new sessions may probe it.
       const relayOrder = knownSession ? [pinnedServer] : startServer === 0
