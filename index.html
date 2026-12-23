@@ -9,7 +9,15 @@ const GD_FILES = ["https://cdn.jsdelivr.net/gh/Ale7208/Geode-Webport@main/", "ht
   if (/^https?:$/.test(location.protocol)) { const own = folder('./'); if (!files.includes(own)) files.push(own); }
   const base = document.createElement('base'); base.href = files[0]; document.head.prepend(base);
   const nativeFetch = globalThis.fetch.bind(globalThis), retry = new Set([403, 404, 429, 500, 502, 503, 504]);
-  const retryVnet = status => status === 403 || status === 408 || status === 425 || status === 429 || (status >= 500 && status <= 599);
+  const retryVnet = async response => {
+    const status = response.status;
+    if (status === 403) {
+      const body = await response.clone().text().catch(() => '');
+      const invalidRequest = /^(?:Only TLS ClientHello traffic is accepted|Expected TLS ClientHello|TLS SNI is required|Destination hostname is outside the mod service scope|Private, loopback and non-public destinations are not allowed|Only mod TLS and DNS sessions are allowed|TLS SNI differs from the requested destination|Destination IP does not belong to the TLS hostname|Globed transport requires a Globed hostname|Globed transport requires a public destination|Globed destination must match a recent Globed DNS lookup)$/i;
+      if (invalidRequest.test(body.trim())) return false;
+    }
+    return status === 403 || status === 408 || status === 425 || status === 429 || (status >= 500 && status <= 599);
+  };
   const retryRelayAdmin = status => status === 403 || status === 404 || status === 408 || status === 425 || status === 429 || (status >= 500 && status <= 599 && status !== 501);
   let server = 0, retryPrimaryAt = 0, requestSequence = 0, serverUpdateSequence = 0, retryStateSequence = 0;
   const PRIMARY_RETRY_INTERVAL = 15000, sessionRoutes = new Map();
@@ -95,10 +103,11 @@ const GD_FILES = ["https://cdn.jsdelivr.net/gh/Ale7208/Geode-Webport@main/", "ht
           const inputForAttempt = relayRequest(input, init, target);
           const response = await nativeFetch(inputForAttempt, init);
           throwIfAborted();
-          if (retryVnet(response.status) && using === 0) {
+          const shouldRetry = await retryVnet(response);
+          if (shouldRetry && using === 0) {
             updatePrimaryRetry(Date.now() + PRIMARY_RETRY_INTERVAL, sequence);
           }
-          if (retryVnet(response.status) && !knownSession && offset + 1 < relayOrder.length) {
+          if (shouldRetry && !knownSession && offset + 1 < relayOrder.length) {
             lastResponse = response;
             if (sessionKey) sessionRoutes.delete(sessionKey);
             console.warn('[gd-server] VNET returned HTTP', response.status, 'from', servers[using], '; trying the next relay');
