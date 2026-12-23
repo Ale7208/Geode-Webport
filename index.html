@@ -40,11 +40,12 @@ const GD_FILES = ["https://cdn.jsdelivr.net/gh/Ale7208/Geode-Webport@main/", "ht
       };
       if (!servers.length) throw new Error('[gd-server] no relay is configured');
       let lastResponse = null, lastError = null;
+      const startServer = server;
       // Each request keeps its own relay index. Shared preference is updated
       // only after a relay returns a non-retryable HTTP response.
       for (let offset = 0; offset < servers.length; offset++) {
         throwIfAborted();
-        const using = (server + offset) % servers.length;
+        const using = (startServer + offset) % servers.length;
         try {
           const target = servers[using] + 'vnet';
           const inputForAttempt = request ? new Request(target, request.clone()) : target;
