@@ -9,7 +9,7 @@ const GD_FILES = ["https://cdn.jsdelivr.net/gh/Ale7208/Geode-Webport@main/", "ht
   const servers = list('server', GD_SERVER), files = list('files', GD_FILES);
   if (/^https?:$/.test(location.protocol)) { const own = folder('./'); if (!files.includes(own)) files.push(own); }
   const base = document.createElement('base'); base.href = files[0]; document.head.prepend(base);
-  const nativeFetch = globalThis.fetch.bind(globalThis), retry = new Set([403, 404, 429, 500, 502, 503, 504]);
+  const nativeFetch = globalThis.fetch.bind(globalThis), retry = new Set([403, 404, 408, 425, 429, 500, 502, 503, 504]);
   const retryVnet = async response => {
     const status = response.status;
     if (status === 403) {
