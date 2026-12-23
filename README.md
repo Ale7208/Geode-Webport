@@ -104,18 +104,6 @@ https://your-site.example/?server=https://your-relay.example/
 
 If neither the public relay nor an available fallback responds, online functionality will be unavailable. You can simply try again later or optionally configure your own relay.
 
-## Hosting Your Own Copy
-
-You can host the webport on a static hosting provider, such as GitHub Pages or another service that supports static files.
-
-1. Upload the repository files while preserving the directory structure.
-2. Make sure the game files remain accessible through the configured CDN sources.
-3. If you use a fork, update the `GD_FILES` list near the beginning of `index.html` so it points to your own repository.
-4. Deploy the site and open its URL.
-5. Online features use the public external relay by default. Deploy a relay only if you want to provide your own fallback or use a different server.
-
-Keep the `.gitattributes` file in the repository. It prevents Git from rewriting line endings in game files on Windows, which can otherwise cause loading errors such as `RuntimeError: null function`.
-
 ## Updating
 
 The hosted copy of a deployment changes only when its owner publishes new repository files. A locally downloaded copy or a fork does not update automatically.
