@@ -10,7 +10,7 @@ const GD_FILES = ["https://cdn.jsdelivr.net/gh/Ale7208/Geode-Webport@main/", "ht
   const base = document.createElement('base'); base.href = files[0]; document.head.prepend(base);
   const nativeFetch = globalThis.fetch.bind(globalThis), retry = new Set([403, 404, 429, 500, 502, 503, 504]);
   const retryVnet = status => status === 403 || status === 408 || status === 425 || status === 429 || (status >= 500 && status <= 599);
-  const retryRelayAdmin = status => status === 403 || status === 408 || status === 425 || status === 429 || (status >= 500 && status <= 599 && status !== 501);
+  const retryRelayAdmin = status => status === 403 || status === 404 || status === 408 || status === 425 || status === 429 || (status >= 500 && status <= 599 && status !== 501);
   let server = 0, retryPrimaryAt = 0, requestSequence = 0, serverUpdateSequence = 0, retryStateSequence = 0;
   const PRIMARY_RETRY_INTERVAL = 15000, sessionRoutes = new Map();
   Object.defineProperty(globalThis, 'GD_SERVER_URL', { get: () => servers[server] || servers[0] });
@@ -67,7 +67,7 @@ const GD_FILES = ["https://cdn.jsdelivr.net/gh/Ale7208/Geode-Webport@main/", "ht
       const headers = requestHeaders(request, init);
       const destination = headers.get('X-Vnet-Host');
       const port = headers.get('X-Vnet-Port');
-      const sessionKey = destination && port ? destination + '\\u0000' + port : null;
+      const sessionKey = destination && port ? JSON.stringify([destination, port]) : null;
       const sequence = ++requestSequence;
       const now = Date.now();
       for (const [key, route] of sessionRoutes) {
@@ -88,7 +88,7 @@ const GD_FILES = ["https://cdn.jsdelivr.net/gh/Ale7208/Geode-Webport@main/", "ht
         throwIfAborted();
         const using = relayOrder[offset];
         if (sessionKey && !knownSession) {
-          sessionRoutes.set(sessionKey, { server: using, touched: Date.now(), ttl: port === '53' ? 10000 : 60000 });
+          sessionRoutes.set(sessionKey, { server: using, touched: Date.now(), ttl: port === '53' ? 10000 : 120000 });
         }
         try {
           const target = servers[using] + 'vnet';
