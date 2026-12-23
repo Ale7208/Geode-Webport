@@ -16,15 +16,19 @@ A relatively powerful computer is recommended for a smoother experience. Low-end
 
 ## Play Online
 
-There is currently no public hosted-play URL for Geode Webport. To play, run your own copy locally or deploy it to a static hosting provider.
+Play Geode Webport directly in your browser:
 
-For local play, serve the repository over HTTP:
+**[https://geode-webport.pages.dev/](https://geode-webport.pages.dev/)**
+
+No desktop installation is required. Open the page in a compatible browser and wait for the game files to load. An Internet connection is required for the initial load.
+
+You can also run your own copy locally or deploy your own fork. For local play, serve the repository over HTTP:
 
 ```bash
 python -m http.server 8000
 ```
 
-Then open `http://localhost:8000/` in a browser. The first load requires an Internet connection to download the game files.
+Then open `http://localhost:8000/` in a browser.
 
 Online features use the public external relay `https://gdserver.chedar.dev/` by default. You do not need to run `relay.py` to use that server. See [Online Features and Relay](#online-features-and-relay) for fallback behavior and optional self-hosting.
 
