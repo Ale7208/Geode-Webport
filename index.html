@@ -96,7 +96,7 @@ const GD_FILES = ["https://cdn.jsdelivr.net/gh/Ale7208/Geode-Webport@main/", "ht
         throwIfAborted();
         const using = relayOrder[offset];
         if (sessionKey && !knownSession) {
-          sessionRoutes.set(sessionKey, { server: using, touched: Date.now(), ttl: port === '53' ? 10000 : 120000 });
+          sessionRoutes.set(sessionKey, { server: using, touched: Date.now(), ttl: 120000 });
         }
         try {
           const target = servers[using] + 'vnet';
@@ -114,7 +114,7 @@ const GD_FILES = ["https://cdn.jsdelivr.net/gh/Ale7208/Geode-Webport@main/", "ht
             continue;
           }
           if (sessionKey && response.ok) {
-            sessionRoutes.set(sessionKey, { server: using, touched: Date.now(), ttl: port === '53' ? 10000 : 120000 });
+            sessionRoutes.set(sessionKey, { server: using, touched: Date.now(), ttl: 120000 });
           }
           if (response.ok) {
             if (using === 0) updatePrimaryRetry(0, sequence);
