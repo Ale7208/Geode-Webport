@@ -10,7 +10,8 @@ const GD_FILES = ["https://cdn.jsdelivr.net/gh/Ale7208/Geode-Webport@main/", "ht
   const base = document.createElement('base'); base.href = files[0]; document.head.prepend(base);
   const nativeFetch = globalThis.fetch.bind(globalThis), retry = new Set([403, 404, 429, 500, 502, 503, 504]);
   const retryVnet = new Set([403, 408, 425, 429, 500, 502, 503, 504, 522, 524]);
-  let server = 0;
+  let server = 0, retryPrimaryAt = 0, requestSequence = 0, serverUpdateSequence = 0;
+  const PRIMARY_RETRY_INTERVAL = 15000;
   Object.defineProperty(globalThis, 'GD_SERVER_URL', { get: () => servers[server] || servers[0] });
   globalThis.GD_FILE_HOSTS = files;
   // Do not use /mods/status as a transport health check: relays can return
@@ -40,8 +41,11 @@ const GD_FILES = ["https://cdn.jsdelivr.net/gh/Ale7208/Geode-Webport@main/", "ht
       };
       if (!servers.length) throw new Error('[gd-server] no relay is configured');
       let lastResponse = null, lastError = null;
-      const startServer = server;
-      // Each request keeps its own relay index. Shared preference is updated
+      const startServer = server !== 0 && Date.now() < retryPrimaryAt ? server : 0;
+      const sequence = ++requestSequence;
+      // Each request keeps its own relay order. The primary is retried periodically
+      // while a fallback is active, and only the newest successful request updates
+      // the shared URL used by mod-management requests.
       // only after a relay returns a non-retryable HTTP response.
       for (let offset = 0; offset < servers.length; offset++) {
         throwIfAborted();
@@ -53,15 +57,21 @@ const GD_FILES = ["https://cdn.jsdelivr.net/gh/Ale7208/Geode-Webport@main/", "ht
           throwIfAborted();
           if (retryVnet.has(response.status) && offset + 1 < servers.length) {
             lastResponse = response;
+            if (using === 0) retryPrimaryAt = Date.now() + PRIMARY_RETRY_INTERVAL;
             console.warn('[gd-server] VNET returned HTTP', response.status, 'from', servers[using], '; trying the next relay');
             continue;
           }
-          if (server !== using) console.info('[gd-server] using', servers[using]);
-          server = using;
+          if (using === 0) retryPrimaryAt = 0;
+          if (sequence >= serverUpdateSequence) {
+            if (server !== using) console.info('[gd-server] using', servers[using]);
+            server = using;
+            serverUpdateSequence = sequence;
+          }
           return response;
         } catch (error) {
           if (signal?.aborted) throw error;
           lastError = error;
+          if (using === 0) retryPrimaryAt = Date.now() + PRIMARY_RETRY_INTERVAL;
           if (offset + 1 < servers.length) {
             console.warn('[gd-server] VNET request failed on', servers[using], '; trying the next relay:', error?.message || error);
           }
