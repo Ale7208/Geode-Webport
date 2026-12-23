@@ -829,9 +829,9 @@ const PORT_ENV = { GD_PORT_STEAM: 'offline', GD_PORT_APPID: '322170', GD_PORT_GU
       if (!selection.ok) throw new Error(`the game files (runtime.json) are not on ${GD_FILE_HOSTS.join(', ')}`);
       runtime = await selection.json();
       const compiled = new Set((runtime.mods || []).map(mod => mod.sha256));
-      const online = await gdServerReady;
+      const online = gdServerConfigured;
       const response = online ? await fetch(modURL('status'), { cache: 'no-store' }).catch(() => null) : null;
-      if (online && !response?.ok) console.warn(`[gd-server] ${online} did not answer the mod status`);
+      if (online && !response?.ok) console.warn('[gd-server] no configured relay answered the mod status');
       const latest = new Map();
       for (const job of (response?.ok ? (await response.json()).jobs : []) || []) if (installedModHashes.has(job.sha256) && !compiled.has(job.sha256) && !latest.has(job.mod_id)) latest.set(job.mod_id, job);
       const pending = [...latest.values()].filter(job => job.state === 'queued' || job.state === 'building');
