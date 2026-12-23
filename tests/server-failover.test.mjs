@@ -355,3 +355,16 @@ test('mod-management success does not mark the VNET primary as healthy', async (
     external + 'mods/status', external + 'vnet', local + 'vnet',
   ]);
 });
+
+
+test('falls back for a missing /mods/* endpoint on the primary relay', async () => {
+  const { sandbox, calls } = createHarness(async ({ url }) => {
+    if (url === external + 'mods/status') return new Response('not found', { status: 404 });
+    if (url === local + 'mods/status') return new Response(JSON.stringify({ jobs: [] }), { status: 200 });
+    throw new Error('Unexpected URL: ' + url);
+  });
+
+  const response = await sandbox.fetch(external + 'mods/status');
+  assert.equal(response.status, 200);
+  assert.deepEqual(calls.map(call => call.url), [external + 'mods/status', local + 'mods/status']);
+});
