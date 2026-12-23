@@ -61,7 +61,7 @@ test('does not trust /mods/status; falls back when real VNET returns 502', async
   assert.equal(response.status, 200);
   assert.deepEqual(calls.map(call => call.url), [external + 'vnet', local + 'vnet']);
   assert.equal(calls.some(call => call.url.endsWith('/mods/status')), false);
-  assert.equal(await sandbox.gdServerReady, external);
+  assert.equal(sandbox.gdServerConfigured, true);
   assert.equal(sandbox.GD_SERVER_URL, local);
 });
 
