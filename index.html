@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><script>
-const GD_SERVER = ["http://127.0.0.1:8120/"];
-const GD_FILES = ["https://cdn.jsdelivr.net/gh/Ale7208/Geode-Webport@main/", "https://raw.githack.com/Ale7208/Geode-Webport/main/", "https://raw.githubusercontent.com/Ale7208/Geode-Webport/main/"];
+const GD_SERVER = ["https://gdserver.chedar.dev/"];
+const GD_FILES = ["https://cdn.jsdelivr.net/gh/Ale7208/Geode-Webport@93db03ae4afaef2ab4630cc4aa79328a763a0993/", "https://raw.githack.com/Ale7208/Geode-Webport/93db03ae4afaef2ab4630cc4aa79328a763a0993/", "https://raw.githubusercontent.com/Ale7208/Geode-Webport/93db03ae4afaef2ab4630cc4aa79328a763a0993/"];
 (() => {
   const q = new URLSearchParams(location.search), folder = value => { const u = new URL(value.trim(), location.href); if (!/^https?:$/.test(u.protocol)) throw new Error('not http'); if (!u.pathname.endsWith('/')) u.pathname += '/'; u.search = u.hash = ''; return u.href; };
   const list = (param, fallback) => (q.get(param) ? q.get(param).split(',') : [].concat(fallback)).filter(Boolean).map(folder);
