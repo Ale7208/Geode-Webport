@@ -14,6 +14,20 @@ The page is provided by `index.html`. It loads the game files from this reposito
 
 A relatively powerful computer is recommended for a smoother experience. Low-end devices, especially slower Chromebooks, may run the game with severe lag, low frame rates, or long loading times. Actual performance depends on the device, browser, and available resources.
 
+## Play Online
+
+There is currently no public hosted-play URL for Geode Webport. To play, run your own copy locally or deploy it to a static hosting provider.
+
+For local play, serve the repository over HTTP:
+
+```bash
+python -m http.server 8000
+```
+
+Then open `http://localhost:8000/` in a browser. The first load requires an Internet connection to download the game files.
+
+Online features use the public external relay `https://gdserver.chedar.dev/` by default. You do not need to run `relay.py` to use that server. See [Online Features and Relay](#online-features-and-relay) for fallback behavior and optional self-hosting.
+
 ## Getting Started
 
 There is currently no public hosted-play URL for this repository. You can run your own copy locally or deploy it to a static hosting provider.
@@ -117,6 +131,14 @@ You can host the webport on a static hosting provider, such as GitHub Pages or a
 
 Keep the `.gitattributes` file in the repository. It prevents Git from rewriting line endings in game files on Windows, which can otherwise cause loading errors such as `RuntimeError: null function`.
 
+## Updating
+
+The hosted copy of a deployment changes only when its owner publishes new repository files. A locally downloaded copy or a fork does not update automatically.
+
+To get the latest version, update your repository clone or download the latest files from this repository, then redeploy or restart your local web server. If you use a fork, keep its game-file URLs and runtime assets in sync with the version of `index.html` you are using.
+
+Older copies may stop working as the game files, runtime, or Geode integration change. If you encounter loading problems after an update, make sure all files come from the same repository revision and clear outdated cached site data before trying again.
+
 ## Requirements
 
 - A modern desktop or mobile web browser.
@@ -124,6 +146,34 @@ Keep the `.gitattributes` file in the repository. It prevents Git from rewriting
 - WebAssembly support.
 - An Internet connection for the initial game-file download and online features.
 - No relay setup is required to use the default public online server. Running `relay.py` locally is optional.
+
+## URL Parameters
+
+You can add parameters to the page URL to customize the game or select alternate asset and relay locations. The first parameter starts with `?`; additional parameters are joined with `&`.
+
+### Player options
+
+| Parameter | Description |
+| --- | --- |
+| `?res=WIDTHxHEIGHT` | Sets the internal game resolution. Width must be between 320 and 15360 pixels, and height between 180 and 8640 pixels. Example: `?res=1280x720`. If omitted or invalid, the page chooses a resolution based on the device. |
+
+### Hosting and advanced options
+
+| Parameter | Description |
+| --- | --- |
+| `?server=URL` | Overrides the relay list. Multiple relay URLs can be separated by commas. Example: `?server=https://relay.example/`. |
+| `?files=URL` | Overrides the game-file source list. Multiple base URLs can be separated by commas. Each URL is normalized to end in a slash. |
+| `?base=URL` | Overrides the base URL used to load the game data. |
+| `?args=...` | Supplies launch arguments to the game. Screen-width and screen-height arguments are adjusted to match the selected resolution. |
+| `?logsink` | Enables developer logging that periodically sends diagnostic output to the page's `/log` endpoint. This is intended for a compatible development server, not ordinary hosted play. |
+
+Example with a custom relay and resolution:
+
+```text
+http://localhost:8000/?server=https://relay.example/&res=1280x720
+```
+
+Only use relay and file URLs from sources you trust. A custom `server` or `files` value replaces the corresponding built-in list; it does not add an extra fallback to that list.
 
 ## Developer Tests
 
@@ -134,6 +184,19 @@ node --test tests/server-failover.test.mjs
 ```
 
 The tests cover relay failover, all 5xx classes, retryable versus malformed-request 403 responses, session affinity, ambiguous network failures, primary recovery cooldown, `/mods/*` fallback, request cancellation, Request body preservation, and concurrent requests.
+
+## Mobile Support
+
+Geode Webport includes touch-device adaptations for phones and tablets:
+
+- **Touch input:** tapping the game canvas acts like a mouse click, including support for multi-touch presses.
+- **Typing:** the top menu provides a Type button that opens the device's system keyboard for text fields.
+- **Full screen:** the menu includes a Full screen option. On touch devices, the first touch release in landscape can also request full screen automatically. Browser support and user settings may affect this.
+- **Portrait guidance:** a message asks you to turn the device sideways when using a touch device in portrait orientation.
+- **Optional platformer controls:** the menu can show left and right buttons, mapped to the A and D keys.
+- **Lower-resource defaults:** touch devices automatically use the lower-end rendering and memory settings.
+
+A keyboard and mouse or a physical controller may still be more suitable for some gameplay. Performance and compatibility depend on the device and browser.
 
 ## Browser Compatibility
 
@@ -159,6 +222,19 @@ The game can also be used on phones and tablets. Performance and controls may va
 | Platform | Web browser |
 | Main entry point | `index.html` |
 | Relay | `relay.py` |
+
+## Offline Mode and Limitations
+
+**The current Geode Webport build does not support offline launch of the game shell or game assets.** The page needs an Internet connection to load the runtime and game files. The offline interface is present in the page, but offline saving and restoration are currently disabled.
+
+Some game data, including downloaded levels and songs, may remain stored in the browser. That does not mean the game itself can start without its required web files.
+
+Keep these limitations in mind:
+
+- **Starting the game:** requires an Internet connection to fetch the page's required runtime and game assets.
+- **Online features:** online levels, mod services, and network play require an Internet connection and an available relay.
+- **Downloaded content:** levels and songs already stored by the game may remain in the browser, but availability depends on the game's own storage.
+- **Browser data:** clearing site data or changing browsers can remove or make locally stored game data unavailable.
 
 ## Troubleshooting
 
