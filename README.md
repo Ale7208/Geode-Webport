@@ -60,7 +60,7 @@ By default, it listens on:
 http://127.0.0.1:8120/
 ```
 
-When the page is opened on the same computer, online requests use the public relay first and fall back to the local relay if the actual VNET operation fails. While the local relay is in use, the public relay is periodically retried, so it can become active again automatically after recovery.
+When the page is opened on the same computer, new online sessions use the public relay first and can fall back to the local relay. Existing TCP/UDP sessions remain on the relay where they started; they are not moved between relays. New sessions periodically retry the public relay, so it can become active again automatically after recovery.
 
 ### Optional: host your own relay
 
