@@ -7,6 +7,7 @@ import vm from 'node:vm';
 const indexHTML = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const gdSource = readFileSync(new URL('../runtimes/bdd38bf1f740c727/gd.js', import.meta.url), 'utf8');
 const runtime = JSON.parse(readFileSync(new URL('../runtimes/bdd38bf1f740c727/runtime.json', import.meta.url), 'utf8'));
+const splitAssets = JSON.parse(readFileSync(new URL('../runtimes/bdd38bf1f740c727/split-assets.json', import.meta.url), 'utf8'));
 
 function extractFunction(source, startMarker, endMarker) {
   const start = source.indexOf(startMarker);
@@ -170,4 +171,23 @@ test('range fetch does not retry an invalid block length', async () => {
   });
   await assert.rejects(run('file.bin', 0, 1, false), /wrong block size/);
   assert.equal(calls, 1);
+});
+
+test('split asset SHA-256 entries are valid and match runtime.json', () => {
+  assert.ok(Array.isArray(splitAssets) && splitAssets.length > 0);
+  for (const asset of splitAssets) {
+    assert.match(asset.sha256 || '', /^[a-f0-9]{64}$/i, `invalid hash for ${asset.url}`);
+    assert.equal(runtime.sha256[asset.url], asset.sha256, `runtime hash mismatch for ${asset.url}`);
+  }
+});
+
+test('all inline scripts and the generated runtime parse as JavaScript', () => {
+  let scriptCount = 0;
+  for (const match of indexHTML.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)) {
+    if (!match[1].trim()) continue;
+    scriptCount++;
+    new vm.Script(match[1], { filename: `index.html:inline-script-${scriptCount}` });
+  }
+  assert.ok(scriptCount > 0, 'index.html should contain inline JavaScript');
+  new vm.Script(gdSource, { filename: 'runtimes/bdd38bf1f740c727/gd.js' });
 });
