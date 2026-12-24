@@ -59,7 +59,7 @@ function loadStreamLoader(fetchPart) {
   };
   vm.runInNewContext(
     indexHTML.slice(shaStart, shaEnd) + indexHTML.slice(streamStart, streamEnd) +
-      '\\nglobalThis.createSplitStreamLoader = createSplitStreamLoader;',
+      '\nglobalThis.createSplitStreamLoader = createSplitStreamLoader;',
     sandbox,
   );
   return sandbox;
