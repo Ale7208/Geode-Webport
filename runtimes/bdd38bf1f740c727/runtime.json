@@ -71,7 +71,7 @@
     }
   ],
   "sha256": {
-    "gd.js": "c9d7dc85d988fa406d0758a452d4c87b1a6ae2d425404041966ad39b3033be54",
+    "gd.js": "60ed43c35c8bbeedb9b61643b01dad3cd934648ea3b9e9795271087b0da87ec2",
     "gd.wasm": "4e2101d873619d2ecea98b3ea7b0de3651e43bc4d6329de8458f682e16c7d50e",
     "image.bin": "86c80e7c3b849d0f1ed82bd023a8b4e3d6c08d27c36d420a33b39e91c12a69f6"
   },
