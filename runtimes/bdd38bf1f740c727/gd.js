@@ -6782,9 +6782,10 @@ var RXC = {
   async fetchRange(rel, b, count, prefetch) {
     const size = RXC.manifest[rel], start = b * RXC.BLOCK, end = Math.min(size, start + count * RXC.BLOCK) - 1;
     const url = RXC.base + "game/" + rel.split("\\").map(encodeURIComponent).join("/") + (RXC.chunked ? "." + b : "") + (RXC.vers && RXC.vers[rel] ? "?v=" + RXC.vers[rel] : "");
-    // Retry transient reads with backoff. Chrome's HTTP cache can reject a Range request that races another one
-    // for the same file (net::ERR_CACHE_OPERATION_NOT_SUPPORTED), so retries bypass it. A server ignoring Range is permanent.
-    for (let attempt = 0; ;attempt++) {
+    // Retry only transient network/HTTP failures. Permanent responses such as 404/403
+    // must fail immediately; a stalled origin must never leave the game loading forever.
+    const maxAttempts = 6;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
       try {
         const r = await fetch(url, RXC.chunked ? {
           priority: prefetch ? "low" : "high",
@@ -6796,7 +6797,12 @@ var RXC = {
           },
           cache: attempt ? "no-store" : "default"
         });
-        if (!r.ok && r.status !== 206) throw new Error("HTTP " + r.status);
+        if (!r.ok && r.status !== 206) {
+          const e = new Error("HTTP " + r.status + " while fetching " + rel);
+          e.retryable = r.status === 408 || r.status === 425 || r.status === 429 || (r.status >= 500 && r.status <= 599);
+          if (!e.retryable) e.permanent = true;
+          throw e;
+        }
         if (!RXC.chunked && (size > RXC.BLOCK || count > 1) && r.status !== 206) {
           if (r.body) r.body.cancel().catch(() => {});
           const e = new Error(`server ignored HTTP Range for ${rel}; serve game files with Range support or use chunked packaging`);
@@ -6805,7 +6811,7 @@ var RXC = {
         }
         const bytes = new Uint8Array(await r.arrayBuffer());
         if (bytes.length !== end - start + 1) {
-          const e = new Error(`wrong block size for ${rel} block ${b}: ${bytes.length}`);
+          const e = new Error(`wrong block size for ${rel} block ${b}: expected ${end - start + 1}, received ${bytes.length}`);
           e.permanent = true;
           throw e;
         }
@@ -6813,11 +6819,16 @@ var RXC = {
         RXC.tot.fetchKB += bytes.length >> 10;
         return bytes;
       } catch (e) {
-        if (e.permanent) throw e;
-        if (attempt === 0 || attempt % 10 === 9) console.warn(`[web] fetch ${rel} block ${b} failed (${e && e.message || e}), retrying`);
-        await new Promise(res => setTimeout(res, Math.min(2e3, 50 * (1 << Math.min(attempt, 6)))));
+        if (e.permanent || e.name === "AbortError" || (e.retryable !== true && !(e instanceof TypeError))) throw e;
+        if (attempt + 1 >= maxAttempts) {
+          console.error(`[web] fetch ${rel} block ${b} failed after ${maxAttempts} attempts`, e);
+          throw new Error(`Unable to fetch ${rel} block ${b} after ${maxAttempts} attempts: ${e && e.message || e}`, { cause: e });
+        }
+        if (attempt === 0 || attempt + 2 === maxAttempts) console.warn(`[web] fetch ${rel} block ${b} failed (${e && e.message || e}); retry ${attempt + 1}/${maxAttempts - 1}`);
+        await new Promise(res => setTimeout(res, Math.min(1600, 100 * (2 ** attempt))));
       }
     }
+    throw new Error(`Unable to fetch ${rel} block ${b}`);
   },
   fetchBlock(rel, b, prefetch) {
     RXC.capCache();
