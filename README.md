@@ -1,6 +1,6 @@
 # Geode Webport
 
-Geometry Dash 2.2091 with Geode 6, running directly in a web browser. Play the game without installing the desktop version of Geometry Dash or Geode.
+Geometry Dash 2.2091 with Geode 6.0.0, running directly in a web browser. Play the game without installing the desktop version of Geometry Dash or Geode.
 
 
 ## Play Online
