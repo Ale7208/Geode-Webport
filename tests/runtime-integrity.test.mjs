@@ -183,7 +183,7 @@ test('split asset SHA-256 entries are valid and match runtime.json', () => {
 
 test('all inline scripts and the generated runtime parse as JavaScript', () => {
   let scriptCount = 0;
-  for (const match of indexHTML.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)) {
+  for (const match of indexHTML.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)) {
     if (!match[1].trim()) continue;
     scriptCount++;
     new vm.Script(match[1], { filename: `index.html:inline-script-${scriptCount}` });
