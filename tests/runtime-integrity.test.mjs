@@ -13,7 +13,7 @@ function extractFunction(source, startMarker, endMarker) {
   assert.notEqual(start, -1, `missing source marker: ${startMarker}`);
   const end = source.indexOf(endMarker, start);
   assert.notEqual(end, -1, `missing source end marker: ${endMarker}`);
-  return source.slice(start, end).trim().replace(/,\\s*$/, '');
+  return source.slice(start, end).trim().replace(/,\s*$/, '');
 }
 
 function loadSha256() {
@@ -21,7 +21,7 @@ function loadSha256() {
   const end = indexHTML.indexOf('function createSplitLoader(', start);
   assert.ok(start >= 0 && end > start, 'SHA-256 helper must be defined before the split loader');
   const sandbox = {};
-  vm.runInNewContext(indexHTML.slice(start, end) + '\\nglobalThis.createSha256 = createSha256;', sandbox);
+  vm.runInNewContext(indexHTML.slice(start, end) + '\nglobalThis.createSha256 = createSha256;', sandbox);
   return sandbox.createSha256;
 }
 
@@ -48,7 +48,7 @@ function loadStreamLoader(fetchPart) {
   const shaStart = indexHTML.indexOf('function createSha256() {');
   const shaEnd = indexHTML.indexOf('function createSplitLoader(', shaStart);
   const streamStart = indexHTML.indexOf('function createSplitStreamLoader(', shaEnd);
-  const streamEnd = indexHTML.indexOf('\\n</script>', streamStart);
+  const streamEnd = indexHTML.indexOf('\n</script>', streamStart);
   assert.ok(shaStart >= 0 && shaEnd > shaStart && streamStart > shaEnd && streamEnd > streamStart);
   const sandbox = {
     URL, Request, Response, ReadableStream, Uint8Array, TextDecoder,
