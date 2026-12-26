@@ -17,12 +17,19 @@ import time
 ALLOWED_HOSTS = {
     "api.geode-sdk.org", "geode-sdk.org", "github.com", "api.github.com", "prevter.github.io",
     "levelthumbs.prevter.me",
-    "cloudflare.com", "cloudflare-dns.com", "dns.google", "www.boomlings.com",
-    "audio.ngfiles.com", "geometrydashfiles.b-cdn.net", "www.newgrounds.com",
+    "cloudflare.com", "cloudflare-dns.com", "dns.google",
+    "www.boomlings.com", "boomlings.com", "robtopgames.org",
+    "audio.ngfiles.com", "audio-download.ngfiles.com", "ngfiles.com", "www.ngfiles.com",
+    "newgrounds.com", "www.newgrounds.com",
+    "geometrydashfiles.b-cdn.net", "geometrydashfiles.com",
     "git.eclipse.menu", "gitlab.com",
     "api.songfilehub.com", "bucket.gdmobilewrlist.com",
 }
-ALLOWED_SUFFIXES = (".geode-sdk.org", ".githubusercontent.com", ".globed.dev")
+ALLOWED_SUFFIXES = (
+    ".geode-sdk.org", ".githubusercontent.com", ".globed.dev",
+    ".boomlings.com", ".robtopgames.org", ".ngfiles.com",
+    ".newgrounds.com", ".geometrydashfiles.com",
+)
 ALLOWED_HOSTS.add("globed.dev")
 DNS_SERVERS = {"1.1.1.1", "1.0.0.1", "8.8.8.8", "8.8.4.4", "127.0.0.1"}
 MAX_MESSAGE = 4 << 20

@@ -19,3 +19,5 @@ jobs:
           node-version: 22
       - name: Run relay regression tests
         run: node --test tests/server-failover.test.mjs
+      - name: Test VNET destination allowlist
+        run: python -m unittest discover -s tests -p 'test_*.py'
